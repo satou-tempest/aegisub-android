@@ -38,7 +38,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: aegisub-android-english-release
+          name: aegisub-android-english-burmese-fonts-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
