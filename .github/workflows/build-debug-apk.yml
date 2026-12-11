@@ -1,86 +1,44 @@
-name: Build Katha Writer debug APK
+name: Build English Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: Test and build APK
+    runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
-      # The Android GitHub web UI on mobile cannot upload folders easily.
-      # If the repository contains the source ZIP, extract it automatically.
-      - name: Extract uploaded Katha Writer ZIP (if present)
-        shell: bash
-        run: |
-          archive="$(find . -maxdepth 1 -type f \
-            \( -iname 'KathaWriter*.zip' -o -iname 'katha-writer*.zip' \) \
-            -print -quit)"
-          if [[ -n "$archive" ]]; then
-            echo "Extracting source archive: $archive"
-            unzip -o "$archive" -d .
-          else
-            echo "No Katha Writer ZIP found; checking repository files directly."
-          fi
-
-      - name: Locate Android Gradle project
-        id: project-root
-        shell: bash
-        run: |
-          if [[ -f "settings.gradle.kts" || -f "settings.gradle" || -f "settings.gradle.dcl" ]]; then
-            project_dir="."
-          elif [[ -f "KathaWriter/settings.gradle.kts" || -f "KathaWriter/settings.gradle" || -f "KathaWriter/settings.gradle.dcl" ]]; then
-            project_dir="KathaWriter"
-          else
-            settings_file="$(find . -maxdepth 5 -type f \
-              \( -name settings.gradle.kts -o -name settings.gradle -o -name settings.gradle.dcl \) \
-              -not -path './.git/*' -print -quit)"
-            if [[ -z "$settings_file" ]]; then
-              echo "Could not find a Gradle settings file. Expected it in the repository root or inside a project folder such as ./KathaWriter/." >&2
-              echo "Repository files at the top level:" >&2
-              ls -la >&2
-              exit 1
-            fi
-            project_dir="$(dirname "$settings_file")"
-          fi
-
-          if [[ ! -d "$project_dir/app" ]]; then
-            echo "Found Gradle settings at '$project_dir' but no app/ module was found there." >&2
-            exit 1
-          fi
-
-          echo "dir=$project_dir" >> "$GITHUB_OUTPUT"
-          echo "Using Android project directory: $project_dir"
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android 36 SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.6.0'
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
 
-      - name: Build debug APK
-        working-directory: ${{ steps.project-root.outputs.dir }}
-        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Run tests, lint, and build the release APK
+        run: ./gradlew --no-daemon test lintDebug assembleRelease --stacktrace
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: katha-writer-v0.1-beta.3-debug
-          path: ${{ steps.project-root.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          name: aegisub-android-english-release
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 14
